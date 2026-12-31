@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -146,10 +147,13 @@ fun showMiuixDialog(
 @Composable
 private fun MiuixDialogHost() {
     val request = miuixDialogState.value ?: return
+    // 小米系统弹窗式配色：灰底（与卡片板块接近）、取消浅灰、确定蓝底白字。
+    val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     WindowDialog(
         show = true,
         title = request.title,
         summary = request.message.ifEmpty { null },
+        backgroundColor = if (dark) Color(0xFF2C2C2E) else Color(0xFFFFFFFF),
         onDismissRequest = {
             if (request.cancelable) {
                 miuixDialogState.value = null
@@ -169,6 +173,10 @@ private fun MiuixDialogHost() {
                         request.negativeAction?.run()
                     },
                     modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColors(
+                        color = if (dark) Color(0xFF48484A) else Color(0xFFF2F2F2),
+                        textColor = MiuixTheme.colorScheme.onBackground,
+                    ),
                 )
             }
             if (request.positiveText != null) {
@@ -179,6 +187,10 @@ private fun MiuixDialogHost() {
                         request.positiveAction?.run()
                     },
                     modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColors(
+                        color = Color(0xFF3482FF),
+                        textColor = Color.White,
+                    ),
                 )
             }
         }
@@ -350,6 +362,7 @@ private fun MiuixRoot(host: MainActivity, initialTab: Int, glass: Boolean) {
         exit = slideOutHorizontally(tween(240)) { it },
     ) {
         ReferencesPage(
+            host,
             PaddingValues(top = scaffoldPadding.calculateTopPadding()),
             glass,
         ) { showReferences = false }
@@ -853,20 +866,29 @@ private fun AboutTab(
 
 @Composable
 private fun ReferencesPage(
+    host: MainActivity,
     innerPadding: PaddingValues,
     glass: Boolean,
     onBack: () -> Unit,
 ) {
     val groups = listOf(
         "Apache-2.0" to listOf(
-            "AndroidX ViewPager2" to "Google",
-            "AndroidX RecyclerView" to "Google",
-            "AndroidX Core" to "Google",
-            "Xposed API" to "rovo89",
-            "Miuix" to "YuKongA",
-            "Android Liquid Glass" to "Kyant0",
-            "Jetpack Compose" to "Google",
-            "Kotlin" to "JetBrains",
+            Triple("AndroidX ViewPager2", "Google",
+                "https://developer.android.com/jetpack/androidx/releases/viewpager2"),
+            Triple("AndroidX RecyclerView", "Google",
+                "https://developer.android.com/jetpack/androidx/releases/recyclerview"),
+            Triple("AndroidX Core", "Google",
+                "https://developer.android.com/jetpack/androidx/releases/core"),
+            Triple("Xposed API", "rovo89",
+                "https://github.com/rovo89/XposedBridge"),
+            Triple("Miuix", "YuKongA",
+                "https://github.com/YuKongA/miuix"),
+            Triple("Android Liquid Glass", "Kyant0",
+                "https://github.com/Kyant0/AndroidLiquidGlass"),
+            Triple("Jetpack Compose", "Google",
+                "https://developer.android.com/jetpack/compose"),
+            Triple("Kotlin", "JetBrains",
+                "https://kotlinlang.org"),
         ),
     )
     Box(
@@ -910,11 +932,11 @@ private fun ReferencesPage(
             }
             groups.forEach { (license, items) ->
                 Group(license) {
-                    items.forEach { (name, author) ->
+                    items.forEach { (name, author, url) ->
                         ArrowPreference(
                             title = name,
                             summary = author,
-                            onClick = {},
+                            onClick = { host.openUrl(url) },
                         )
                     }
                 }

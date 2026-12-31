@@ -1198,14 +1198,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         root.addView(header);
 
         String[][] groups = {
-                {"Apache-2.0", "AndroidX ViewPager2|Google",
-                        "AndroidX RecyclerView|Google",
-                        "AndroidX Core|Google",
-                        "Xposed API|rovo89",
-                        "Miuix|YuKongA",
-                        "Android Liquid Glass|Kyant0",
-                        "Jetpack Compose|Google",
-                        "Kotlin|JetBrains"},
+                {"Apache-2.0",
+                        "AndroidX ViewPager2|Google|https://developer.android.com/jetpack/androidx/releases/viewpager2",
+                        "AndroidX RecyclerView|Google|https://developer.android.com/jetpack/androidx/releases/recyclerview",
+                        "AndroidX Core|Google|https://developer.android.com/jetpack/androidx/releases/core",
+                        "Xposed API|rovo89|https://github.com/rovo89/XposedBridge",
+                        "Miuix|YuKongA|https://github.com/YuKongA/miuix",
+                        "Android Liquid Glass|Kyant0|https://github.com/Kyant0/AndroidLiquidGlass",
+                        "Jetpack Compose|Google|https://developer.android.com/jetpack/compose",
+                        "Kotlin|JetBrains|https://kotlinlang.org"},
         };
         for (String[] group : groups) {
             TextView license = new TextView(this);
@@ -1230,6 +1231,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 row.setBackground(Expressive.segment(s, s.surfaceContainer,
                         i == 1, i == group.length - 1));
                 row.setPadding(cp, s.dp(14), cp, s.dp(14));
+                final String url = parts.length > 2 ? parts[2] : "";
+                row.setClickable(true);
+                row.setOnClickListener(v -> openUrl(url));
                 LinearLayout texts = new LinearLayout(this);
                 texts.setOrientation(LinearLayout.VERTICAL);
                 TextView name = new TextView(this);
