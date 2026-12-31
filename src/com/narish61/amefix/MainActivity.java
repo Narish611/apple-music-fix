@@ -1,7 +1,7 @@
 package com.narish61.amefix;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -47,7 +47,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.TimeUnit;
 
-public class MainActivity extends Activity {
+public class MainActivity extends androidx.activity.ComponentActivity {
 
     public static final String PROJECT_URL = "https://github.com/Narish611/apple-music-fix";
     private static final String PKG = "com.apple.android.music";
@@ -68,14 +68,20 @@ public class MainActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private Skin s;
     private ViewPager2 pager;
-    private final View[] tabs = new View[3];
-    private final TextView[] tabLabels = new TextView[3];
-    private final ImageView[] tabIcons = new ImageView[3];
-    private final FrameLayout[] tabPills = new FrameLayout[3];
+    private final View[] tabs = new View[4];
+    private final TextView[] tabLabels = new TextView[4];
+    private final ImageView[] tabIcons = new ImageView[4];
+    private final FrameLayout[] tabPills = new FrameLayout[4];
     private HomePage homePage;
     private MorePage morePage;
     private AboutPage aboutPage;
+    private SettingsPage settingsPage;
     private FrameLayout splash;
+    private FrameLayout outerRoot;
+    private View referencesView;
+    private int insetTop;
+    private int insetBottom;
+    private androidx.activity.OnBackPressedCallback backCallback;
 
     private volatile long lastPongAt;
     private volatile int lspEnabled = -1;
@@ -85,6 +91,11 @@ public class MainActivity extends Activity {
     private boolean lspUnavailable;
     private boolean updateChecked;
     boolean masterOn = true;
+    // Miuix 界面读取的状态快照（Material You 界面走原来的页面回调）
+    volatile boolean statusOk;
+    volatile boolean updateAvailable;
+    volatile String updateUrlState = "";
+    int currentTab;
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -107,6 +118,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 手势返回走 OnBackPressedDispatcher（预测性返回下 onBackPressed 不再被调用）
+        backCallback = new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (referencesView != null) {
+                    closeReferences();
+                    return;
+                }
+                if (pager != null && pager.getCurrentItem() != 0) {
+                    pager.setCurrentItem(0, true);
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
 
         final boolean freshInstall =
                 getSharedPreferences(PREFS, MODE_PRIVATE).getAll().isEmpty();
@@ -117,8 +145,23 @@ public class MainActivity extends Activity {
                 .getBoolean(Prefs.KEY_MASTER_ENABLED, true);
 
         s = new Skin(this);
+        final int restoreTab = savedInstanceState == null
+                ? -1 : savedInstanceState.getInt("tab", -1);
+
+        if (s.style == 1) {
+            // Miuix 界面（Compose），逻辑仍复用本类的方法。
+            currentTab = restoreTab >= 0 ? restoreTab : 0;
+            MiuixUiKt.setMiuixContent(this, currentTab);
+            applySystemBars();
+            h.postDelayed(this::checkUpdateSilently, 600L);
+            if (restoreTab < 0) {
+                checkDialogs(freshInstall);
+            }
+            return;
+        }
 
         FrameLayout outer = new FrameLayout(this);
+        outerRoot = outer;
         outer.setBackgroundColor(s.surface);
 
         LinearLayout column = new LinearLayout(this);
@@ -127,11 +170,13 @@ public class MainActivity extends Activity {
 
         pager = new ViewPager2(this);
         pager.setOrientation(ViewPager2.ORIENTATION_HORIZONTAL);
-        pager.setOffscreenPageLimit(2);
+        pager.setOffscreenPageLimit(3);
         homePage = new HomePage(this, s);
         morePage = new MorePage(this, s);
         aboutPage = new AboutPage(this, s);
-        final View[] pages = new View[]{homePage.create(), morePage.create(), aboutPage.create()};
+        settingsPage = new SettingsPage(this, s);
+        final View[] pages = new View[]{homePage.create(), morePage.create(),
+                settingsPage.create(), aboutPage.create()};
         pager.setAdapter(new RecyclerView.Adapter<PageHolder>() {
             @Override
             public PageHolder onCreateViewHolder(ViewGroup parent, int viewType) {
@@ -169,6 +214,7 @@ public class MainActivity extends Activity {
 
         // 启动遮罩：主题里的 windowBackground 负责冷启动首帧，这里负责进入后的淡出。
         splash = new FrameLayout(this);
+        splash.setVisibility(restoreTab >= 0 ? View.GONE : View.VISIBLE);
         splash.setBackgroundColor(s.surface);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
@@ -182,21 +228,26 @@ public class MainActivity extends Activity {
         setContentView(outer);
         applySystemBars();
         applyInsets(column, tabBar);
-        selectTab(0);
+        selectTab(restoreTab >= 0 ? restoreTab : 0);
+        if (restoreTab >= 0) {
+            pager.setCurrentItem(restoreTab, false);
+        }
 
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
             public void onPageSelected(int position) {
                 selectTab(position);
                 if (position == 1) {
-                    morePage.refresh();
+                    refreshMore();
                 }
             }
         });
 
-        h.postDelayed(() -> fadeOutSplash(), 220L);
+        h.postDelayed(() -> fadeOutSplash(), restoreTab >= 0 ? 0L : 220L);
         h.postDelayed(this::checkUpdateSilently, 600L);
-        checkDialogs(freshInstall);
+        if (restoreTab < 0) {
+            checkDialogs(freshInstall);
+        }
     }
 
     private static final class PageHolder extends RecyclerView.ViewHolder {
@@ -212,9 +263,11 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(0, s.dp(6), 0, s.dp(8));
 
-        int[] icons = {R.drawable.ic_tab_home, R.drawable.ic_tab_more, R.drawable.ic_tab_about};
-        int[] labels = {R.string.tab_home, R.string.tab_more, R.string.tab_about};
-        for (int i = 0; i < 3; i++) {
+        int[] icons = {R.drawable.ic_tab_home, R.drawable.ic_tab_more,
+                R.drawable.ic_tab_settings, R.drawable.ic_tab_about};
+        int[] labels = {R.string.tab_home, R.string.tab_more,
+                R.string.tab_settings, R.string.tab_about};
+        for (int i = 0; i < 4; i++) {
             final int index = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -266,7 +319,9 @@ public class MainActivity extends Activity {
 
     private void applyInsets(final LinearLayout column, final LinearLayout tabBar) {
         column.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(0, insets.getSystemWindowInsetTop(), 0, 0);
+            insetTop = insets.getSystemWindowInsetTop();
+            insetBottom = insets.getSystemWindowInsetBottom();
+            v.setPadding(0, insetTop, 0, 0);
             tabBar.setPadding(0, s.dp(6), 0, s.dp(8) + insets.getSystemWindowInsetBottom());
             return insets;
         });
@@ -298,6 +353,7 @@ public class MainActivity extends Activity {
         boolean wired = wiredConnected();
         boolean enabled = lspEnabled != 0;
         boolean ok = masterOn && hooked && wired && enabled;
+        statusOk = ok;
         if (homePage != null) {
             homePage.setStatus(ok);
         }
@@ -473,16 +529,13 @@ public class MainActivity extends Activity {
     }
 
     void confirmRestart() {
-        dialogBuilder()
-                .setTitle(R.string.confirm_restart)
-                .setMessage(R.string.confirm_restart_message)
-                .setPositiveButton(R.string.btn_restart, (d, w) -> forceStop())
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        showStyledDialog(getString(R.string.confirm_restart),
+                getString(R.string.confirm_restart_message),
+                getString(R.string.btn_restart), this::forceStop,
+                getString(R.string.cancel), null, true);
     }
 
     private void forceStop() {
-        Toast.makeText(this, R.string.state_stopping, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             boolean ok = false;
             try {
@@ -502,12 +555,18 @@ public class MainActivity extends Activity {
                             .putLong(Prefs.KEY_FONT_STOPPED, System.currentTimeMillis())
                             .apply();
                     Toast.makeText(this, R.string.toast_stopped, Toast.LENGTH_LONG).show();
-                    morePage.refresh();
+                    refreshMore();
                 } else {
                     Toast.makeText(this, R.string.toast_stop_failed, Toast.LENGTH_LONG).show();
                 }
             });
         }).start();
+    }
+
+    private void refreshMore() {
+        if (morePage != null) {
+            morePage.refresh();
+        }
     }
 
     // ---------------- 字体设置 ----------------
@@ -575,14 +634,13 @@ public class MainActivity extends Activity {
                         : R.string.custom_font_publish_failed,
                 Toast.LENGTH_LONG).show();
         FontStateReceiver.pushState(this);
-        morePage.refresh();
+        refreshMore();
     }
 
     private void showCancelCustomFontDialog() {
-        dialogBuilder()
-                .setTitle(R.string.custom_cancel_title)
-                .setMessage(R.string.custom_cancel_message)
-                .setPositiveButton(R.string.ok, (d, w) -> {
+        showStyledDialog(getString(R.string.custom_cancel_title),
+                getString(R.string.custom_cancel_message),
+                getString(R.string.ok), () -> {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString(Prefs.KEY_CUSTOM_FONT_NAME, "")
                             .putString(Prefs.KEY_CUSTOM_FONT_PATH, "")
@@ -591,18 +649,15 @@ public class MainActivity extends Activity {
                     new File(getFilesDir(), "custom_font.ttf").delete();
                     removeHostFont();
                     FontStateReceiver.pushState(this);
-                    morePage.refresh();
+                    refreshMore();
                     Toast.makeText(this, R.string.font_disable_toast, Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+                }, getString(R.string.cancel), null, true);
     }
 
     void showFontRestoreDialog() {
-        dialogBuilder()
-                .setTitle(R.string.restore_confirm_title)
-                .setMessage(R.string.restore_confirm_message)
-                .setPositiveButton(R.string.ok, (d, w) -> {
+        showStyledDialog(getString(R.string.restore_confirm_title),
+                getString(R.string.restore_confirm_message),
+                getString(R.string.ok), () -> {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putBoolean(Prefs.KEY_FONT_ENABLED, false)
                             .putString(Prefs.KEY_CUSTOM_FONT_NAME, "")
@@ -612,20 +667,16 @@ public class MainActivity extends Activity {
                     new File(getFilesDir(), "custom_font.ttf").delete();
                     removeHostFont();
                     FontStateReceiver.pushState(this);
-                    morePage.refresh();
+                    refreshMore();
                     Toast.makeText(this, R.string.restore_done_toast, Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+                }, getString(R.string.cancel), null, true);
     }
 
     void showModuleResetDialog() {
-        dialogBuilder()
-                .setTitle(R.string.module_reset_confirm_title)
-                .setMessage(R.string.module_reset_confirm_message)
-                .setPositiveButton(R.string.ok, (d, w) -> resetModule())
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        showStyledDialog(getString(R.string.module_reset_confirm_title),
+                getString(R.string.module_reset_confirm_message),
+                getString(R.string.ok), this::resetModule,
+                getString(R.string.cancel), null, true);
     }
 
     private void resetModule() {
@@ -793,30 +844,136 @@ public class MainActivity extends Activity {
         }
     }
 
-    private AlertDialog.Builder dialogBuilder() {
-        return s.dark
-                ? new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                : new AlertDialog.Builder(this);
+    /**
+     * 所有弹窗的统一入口，按界面风格适配：
+     * Material You 用手写的 Material 3 对话框（配色跟 Skin），
+     * Miuix 转交 Compose 的 WindowDialog。
+     */
+    void showStyledDialog(String title, String message,
+                          String positiveText, Runnable positiveAction,
+                          String negativeText, Runnable negativeAction,
+                          boolean cancelable) {
+        if (s.style == 1) {
+            MiuixUiKt.showMiuixDialog(title, message, positiveText, positiveAction,
+                    negativeText, negativeAction, cancelable);
+            return;
+        }
+        showMaterialDialog(title, message, positiveText, positiveAction,
+                negativeText, negativeAction, cancelable);
+    }
+
+    /** Material 3 样式对话框：28dp 圆角、surfaceContainer 底、药丸按钮。 */
+    private void showMaterialDialog(String title, String message,
+                                    String positiveText, Runnable positiveAction,
+                                    String negativeText, Runnable negativeAction,
+                                    boolean cancelable) {
+        final Dialog dialog = new Dialog(this);
+        dialog.setCancelable(cancelable);
+        dialog.setCanceledOnTouchOutside(cancelable);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(Expressive.card(s, s.surfaceContainer));
+        int pad = s.dp(24);
+        root.setPadding(pad, pad, pad, s.dp(16));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextSize(22);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(s.onSurface);
+        root.addView(titleView);
+
+        if (message != null && !message.isEmpty()) {
+            TextView messageView = new TextView(this);
+            messageView.setText(message);
+            messageView.setTextSize(14);
+            messageView.setLineSpacing(0f, 1.35f);
+            messageView.setTextColor(s.onSurfaceVariant);
+            LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            msgLp.topMargin = s.dp(12);
+            root.addView(messageView, msgLp);
+        }
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        btnLp.topMargin = s.dp(20);
+
+        if (negativeText != null) {
+            TextView negative = dialogButton(negativeText, s.onSurface,
+                    s.surface);
+            negative.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (negativeAction != null) {
+                    negativeAction.run();
+                }
+            });
+            buttons.addView(negative, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        if (positiveText != null) {
+            TextView positive = dialogButton(positiveText,
+                    s.onPrimaryContainer, s.primaryContainer);
+            LinearLayout.LayoutParams posLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            posLp.leftMargin = s.dp(8);
+            positive.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (positiveAction != null) {
+                    positiveAction.run();
+                }
+            });
+            buttons.addView(positive, posLp);
+        }
+        root.addView(buttons, btnLp);
+
+        dialog.setContentView(root);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new ColorDrawable(Color.TRANSPARENT));
+            int width = Math.min(s.dp(340),
+                    getResources().getDisplayMetrics().widthPixels - s.dp(48));
+            dialog.getWindow().setLayout(width,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+    }
+
+    /** M3 药丸按钮；background 为 0 时是纯文字按钮。 */
+    private TextView dialogButton(String text, int textColor, int background) {
+        TextView button = new TextView(this);
+        button.setText(text);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setTextColor(textColor);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(s.dp(20), s.dp(14), s.dp(20), s.dp(14));
+        if (background != 0) {
+            button.setBackground(Expressive.card(s, background));
+        }
+        button.setClickable(true);
+        button.setFocusable(true);
+        return button;
     }
 
     private void showNoticeDialog() {
-        dialogBuilder()
-                .setTitle(R.string.notice_title)
-                .setMessage(R.string.notice_message)
-                .setCancelable(false)
-                .setPositiveButton(R.string.ok, (d, w) -> d.dismiss())
-                .setNegativeButton(R.string.cancel, (d, w) -> d.dismiss())
-                .show();
+        showStyledDialog(getString(R.string.notice_title),
+                getString(R.string.notice_message),
+                getString(R.string.ok), null,
+                getString(R.string.cancel), null, false);
     }
 
     private void showUpdatedDialog() {
-        dialogBuilder()
-                .setTitle(R.string.update_title)
-                .setMessage(R.string.update_message)
-                .setCancelable(false)
-                .setPositiveButton(R.string.ok, (d, w) -> forceStop())
-                .setNegativeButton(R.string.cancel, (d, w) -> d.dismiss())
-                .show();
+        showStyledDialog(getString(R.string.update_title),
+                getString(R.string.update_message),
+                getString(R.string.ok), this::forceStop,
+                getString(R.string.cancel), null, false);
     }
 
     void openUrl(String url) {
@@ -848,10 +1005,14 @@ public class MainActivity extends Activity {
             final int fCode = code;
             final String fUrl = url;
             runOnUiThread(() -> {
-                if (fCode < 0 || homePage == null) {
+                if (fCode < 0) {
                     return;
                 }
-                homePage.setUpdateAvailable(fCode > currentVersionCode(), fUrl);
+                updateAvailable = fCode > currentVersionCode();
+                updateUrlState = fUrl;
+                if (homePage != null) {
+                    homePage.setUpdateAvailable(updateAvailable, fUrl);
+                }
             });
         }).start();
     }
@@ -885,6 +1046,8 @@ public class MainActivity extends Activity {
                     }
                     return;
                 }
+                updateAvailable = fCode > currentVersionCode();
+                updateUrlState = fUrl;
                 if (fCode > currentVersionCode()) {
                     if (homePage != null) {
                         homePage.setUpdateAvailable(true, fUrl);
@@ -893,20 +1056,58 @@ public class MainActivity extends Activity {
                         stateView.setText(R.string.update_available);
                         stateView.setTextColor(s.ok);
                     }
-                    dialogBuilder()
-                            .setTitle(R.string.update_available)
-                            .setMessage(getString(R.string.update_available_msg, fName))
-                            .setPositiveButton(R.string.update_go, (d, w) ->
-                                    openUrl(fUrl.isEmpty()
-                                            ? PROJECT_URL + "/releases/latest" : fUrl))
-                            .setNegativeButton(R.string.cancel, null)
-                            .show();
+                    showStyledDialog(getString(R.string.update_available),
+                            getString(R.string.update_available_msg, fName),
+                            getString(R.string.update_go),
+                            () -> openUrl(fUrl.isEmpty()
+                                    ? PROJECT_URL + "/releases/latest" : fUrl),
+                            getString(R.string.cancel), null, true);
                 } else if (stateView != null) {
                     stateView.setText(R.string.up_to_date);
                     stateView.setTextColor(s.ok);
                 }
                 if (homePage != null && fCode <= currentVersionCode()) {
                     homePage.setUpdateAvailable(false, fUrl);
+                }
+            });
+        }).start();
+    }
+
+    /** Miuix 界面用的检查更新：回调状态字符串，有新版本时同样弹窗。 */
+    void checkUpdateCompose(final java.util.function.Consumer<String> callback) {
+        callback.accept("checking");
+        new Thread(() -> {
+            String body = httpGet(UPDATE_URL);
+            int code = -1;
+            String name = "";
+            String url = "";
+            try {
+                JSONObject o = new JSONObject(body);
+                code = o.optInt("versionCode", -1);
+                name = o.optString("versionName", "");
+                url = o.optString("url", "");
+            } catch (Throwable ignored) {
+            }
+            final int fCode = code;
+            final String fName = name;
+            final String fUrl = url;
+            runOnUiThread(() -> {
+                if (fCode < 0) {
+                    callback.accept("failed");
+                    return;
+                }
+                updateAvailable = fCode > currentVersionCode();
+                updateUrlState = fUrl;
+                if (updateAvailable) {
+                    callback.accept("available");
+                    showStyledDialog(getString(R.string.update_available),
+                            getString(R.string.update_available_msg, fName),
+                            getString(R.string.update_go),
+                            () -> openUrl(fUrl.isEmpty()
+                                    ? PROJECT_URL + "/releases/latest" : fUrl),
+                            getString(R.string.cancel), null, true);
+                } else {
+                    callback.accept("uptodate");
                 }
             });
         }).start();
@@ -940,9 +1141,153 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    /** 引用页：按许可证分组列出源码用到的第三方项目。 */
+    void showReferences() {
+        if (referencesView != null) {
+            return;
+        }
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(s.surface);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = s.dp(20);
+        // 状态栏 inset：引用页是动态 addView 的，系统不会自动给它派发 insets，
+        // 直接用主页已收到的 inset 值垫顶部，避免返回键和状态栏重叠。
+        if (insetTop == 0) {
+            int resId = getResources().getIdentifier(
+                    "status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                insetTop = getResources().getDimensionPixelSize(resId);
+            }
+        }
+        root.setPadding(pad, insetTop + s.dp(12), pad, s.dp(24) + insetBottom);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            insetTop = insets.getSystemWindowInsetTop();
+            insetBottom = insets.getSystemWindowInsetBottom();
+            root.setPadding(pad, insetTop + s.dp(12),
+                    pad, s.dp(24) + insetBottom);
+            return insets;
+        });
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        // Google 服务页式：深灰圆形底 + 带横杆的左箭头 ←
+        FrameLayout backWrap = new FrameLayout(this);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(s.surfaceContainer);
+        backWrap.setBackground(circle);
+        ImageView back = new ImageView(this);
+        back.setImageResource(R.drawable.ic_arrow_back);
+        back.setColorFilter(s.onSurface, android.graphics.PorterDuff.Mode.SRC_IN);
+        FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(s.dp(24), s.dp(24));
+        backLp.gravity = Gravity.CENTER;
+        backWrap.addView(back, backLp);
+        backWrap.setOnClickListener(v -> closeReferences());
+        header.addView(backWrap, new LinearLayout.LayoutParams(s.dp(44), s.dp(44)));
+        TextView title = Expressive.pageTitle(this, s, R.string.about_references);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(s.onSurface);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.leftMargin = s.dp(14);
+        header.addView(title, titleLp);
+        root.addView(header);
+
+        String[][] groups = {
+                {"Apache-2.0", "AndroidX ViewPager2|Google",
+                        "AndroidX RecyclerView|Google",
+                        "AndroidX Core|Google",
+                        "Xposed API|rovo89",
+                        "Miuix|YuKongA",
+                        "Android Liquid Glass|Kyant0",
+                        "Jetpack Compose|Google",
+                        "Kotlin|JetBrains"},
+        };
+        for (String[] group : groups) {
+            TextView license = new TextView(this);
+            license.setText(group[0]);
+            license.setTextSize(14);
+            license.setTypeface(Typeface.DEFAULT_BOLD);
+            license.setTextColor(s.primary);
+            LinearLayout.LayoutParams licLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            licLp.topMargin = s.dp(20);
+            licLp.bottomMargin = s.dp(8);
+            root.addView(license, licLp);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int cp = s.dp(16);
+            for (int i = 1; i < group.length; i++) {
+                String[] parts = group[i].split("\\|");
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackground(Expressive.segment(s, s.surfaceContainer,
+                        i == 1, i == group.length - 1));
+                row.setPadding(cp, s.dp(14), cp, s.dp(14));
+                LinearLayout texts = new LinearLayout(this);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                TextView name = new TextView(this);
+                name.setText(parts[0]);
+                name.setTextSize(16);
+                name.setTypeface(Typeface.DEFAULT_BOLD);
+                name.setTextColor(s.onSurface);
+                texts.addView(name);
+                TextView author = new TextView(this);
+                author.setText(parts[1]);
+                author.setTextSize(13);
+                author.setTextColor(s.onSurfaceVariant);
+                LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                aLp.topMargin = s.dp(3);
+                texts.addView(author, aLp);
+                row.addView(texts, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                ImageView chevron = new ImageView(this);
+                chevron.setImageResource(R.drawable.ic_chevron_right);
+                chevron.setColorFilter(s.onSurfaceVariant,
+                        android.graphics.PorterDuff.Mode.SRC_IN);
+                row.addView(chevron, new LinearLayout.LayoutParams(s.dp(24), s.dp(24)));
+                card.addView(row, Expressive.rowLp(s, i == 1));
+            }
+            root.addView(card, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        referencesView = scroll;
+        outerRoot.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        outerRoot.requestApplyInsets();
+        scroll.setAlpha(0f);
+        scroll.setTranslationX(s.dp(56));
+        scroll.animate().alpha(1f).translationX(0f).setDuration(240).start();
+    }
+
+    private void closeReferences() {
+        final View v = referencesView;
+        if (v == null) {
+            return;
+        }
+        referencesView = null;
+        v.animate().alpha(0f).translationX(s.dp(56)).setDuration(200)
+                .withEndAction(() -> {
+                    if (outerRoot != null) {
+                        outerRoot.removeView(v);
+                    }
+                }).start();
+    }
+
     // ---------------- 生命周期 ----------------
 
     private void applySystemBars() {
+        try {
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController wic = getWindow().getInsetsController();
             if (wic != null) {
@@ -956,6 +1301,14 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("tab", pager != null ? pager.getCurrentItem() : currentTab);
     }
 
     @Override
@@ -988,6 +1341,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (referencesView != null) {
+            closeReferences();
+            return;
+        }
         if (pager != null && pager.getCurrentItem() != 0) {
             pager.setCurrentItem(0, true);
             return;

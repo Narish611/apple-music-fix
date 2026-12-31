@@ -19,6 +19,8 @@ import android.os.Build;
 final class Skin {
 
     final boolean dark;
+    /** 界面风格：0 Material You，1 Miuix（暂未引入新库）。 */
+    final int style;
     /** 是否用到了壁纸取色。 */
     final boolean monet;
     final int primary;
@@ -39,7 +41,12 @@ final class Skin {
 
     Skin(Activity a) {
         int night = a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        dark = night == Configuration.UI_MODE_NIGHT_YES;
+        int themeMode = a.getSharedPreferences(Prefs.PREFS_PUBLIC,
+                android.content.Context.MODE_PRIVATE).getInt(Prefs.KEY_THEME_MODE, 0);
+        dark = themeMode == 1 || (themeMode == 0
+                && night == Configuration.UI_MODE_NIGHT_YES);
+        style = a.getSharedPreferences(Prefs.PREFS_PUBLIC,
+                android.content.Context.MODE_PRIVATE).getInt(Prefs.KEY_UI_STYLE, 0);
         density = a.getResources().getDisplayMetrics().density;
 
         int seed = wallpaperSeed(a);
@@ -57,8 +64,8 @@ final class Skin {
                 onPrimaryContainer = hsv(h, cs * 0.45f, 0.93f);
                 secondaryContainer = hsv(h + 20f, cs * 0.35f, 0.26f);
                 onSecondaryContainer = hsv(h, cs * 0.30f, 0.92f);
-                surface = hsv(h, 0.030f, 0.078f);
-                surfaceContainer = hsv(h, 0.035f, 0.145f);
+                surface = hsv(h, 0.045f, 0.095f);
+                surfaceContainer = hsv(h, 0.050f, 0.175f);
                 onSurface = hsv(h, 0.020f, 0.93f);
                 onSurfaceVariant = hsv(h, 0.030f, 0.80f);
                 outline = hsv(h, 0.045f, 0.56f);
@@ -69,8 +76,8 @@ final class Skin {
                 onPrimaryContainer = hsv(h, cs * 0.70f, 0.18f);
                 secondaryContainer = hsv(h + 20f, cs * 0.35f, 0.92f);
                 onSecondaryContainer = hsv(h, cs * 0.55f, 0.19f);
-                surface = hsv(h, 0.012f, 0.995f);
-                surfaceContainer = hsv(h, 0.025f, 0.945f);
+                surface = hsv(h, 0.035f, 0.955f);
+                surfaceContainer = hsv(h, 0.012f, 0.995f);
                 onSurface = hsv(h, 0.020f, 0.12f);
                 onSurfaceVariant = hsv(h, 0.030f, 0.34f);
                 outline = hsv(h, 0.040f, 0.50f);
@@ -85,8 +92,8 @@ final class Skin {
             onPrimaryContainer = 0xFFEADDFF;
             secondaryContainer = 0xFF4A4458;
             onSecondaryContainer = 0xFFE8DEF8;
-            surface = 0xFF1C1B1F;
-            surfaceContainer = 0xFF2B2930;
+            surface = 0xFF141218;
+            surfaceContainer = 0xFF26232C;
             onSurface = 0xFFE6E1E5;
             onSurfaceVariant = 0xFFCAC4D0;
             outline = 0xFF938F99;
@@ -100,8 +107,8 @@ final class Skin {
             onPrimaryContainer = 0xFF21005D;
             secondaryContainer = 0xFFE8DEF8;
             onSecondaryContainer = 0xFF1E192B;
-            surface = 0xFFFFFBFE;
-            surfaceContainer = 0xFFF3EDF7;
+            surface = 0xFFF1EAF6;
+            surfaceContainer = 0xFFFFFBFE;
             onSurface = 0xFF1D1B20;
             onSurfaceVariant = 0xFF49454F;
             outline = 0xFF79747E;
@@ -163,7 +170,7 @@ final class Skin {
         GradientDrawable gd = new GradientDrawable();
         gd.setShape(GradientDrawable.RECTANGLE);
         gd.setColor(color);
-        gd.setCornerRadius(radiusDp * density);
+        gd.setCornerRadius(radiusDp * (style == 0 ? 1.6f : 1f) * density);
         return gd;
     }
 

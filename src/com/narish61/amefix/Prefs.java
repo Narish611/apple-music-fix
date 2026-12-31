@@ -14,6 +14,10 @@ public final class Prefs {
     public static final String KEY_CUSTOM_FONT_PATH = "custom_font_path";
     public static final String KEY_CUSTOM_FONT_CHANGED = "custom_font_changed_at";
     public static final String KEY_FORCE_NOTICE = "force_notice_once";
+    /** 主题模式：0 跟随系统，1 深色，2 浅色。 */
+    public static final String KEY_THEME_MODE = "theme_mode";
+    /** 界面风格：0 Material You，1 Miuix。 */
+    public static final String KEY_UI_STYLE = "ui_style";
 
     private Prefs() {
     }

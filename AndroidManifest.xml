@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="com.narish61.amefix"
-    android:versionCode="26112702"
-    android:versionName="3.0.0">
+    android:versionCode="27010104"
+    android:versionName="4.0.0">
+
+    <!-- miuix-blur 声明 minSdk 33；低版本设备跳过玻璃背景效果 -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
@@ -13,6 +17,7 @@
 
     <application
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:allowBackup="false"
         android:localeConfig="@xml/locales_config">

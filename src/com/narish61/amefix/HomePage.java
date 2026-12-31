@@ -4,8 +4,6 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -38,38 +36,21 @@ final class HomePage {
         int pad = s.dp(20);
         root.setPadding(pad, s.dp(12), pad, s.dp(24));
 
-        // ---- 标题行 ----
-        LinearLayout header = new LinearLayout(host);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
+        // ---- 头部：右上角重启小图标行在上，大标题在其下（同 Miuix 排布）----
         TextView title = new TextView(host);
         title.setText("AMFix");
-        title.setTextSize(34);
+        title.setTextSize(28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(s.onSurface);
-        title.setLetterSpacing(-0.02f);
-        header.addView(title, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        ImageButton restart = new ImageButton(host);
-        restart.setImageResource(R.drawable.ic_restart_alt);
-        restart.setColorFilter(s.onPrimary, android.graphics.PorterDuff.Mode.SRC_IN);
-        restart.setBackground(s.round(s.primary, 50f));
-        restart.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int rp = s.dp(10);
-        restart.setPadding(rp, rp, rp, rp);
-        restart.setContentDescription(host.getString(R.string.btn_restart));
-        restart.setOnClickListener(v -> host.confirmRestart());
-        int rs = s.dp(44);
-        header.addView(restart, new LinearLayout.LayoutParams(rs, rs));
-        root.addView(header);
+        title.setLetterSpacing(-0.01f);
+        root.addView(Expressive.pageHeader(host, s, title, v -> host.confirmRestart()));
 
         // ---- 状态 ----
+        root.addView(Expressive.groupTitle(host, s, R.string.group_status));
         LinearLayout statusCard = new LinearLayout(host);
         statusCard.setOrientation(LinearLayout.HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
-        statusCard.setBackground(s.round(s.surfaceContainer, 16f));
+        statusCard.setBackground(Expressive.segment(s, s.surfaceContainer, true, false));
         int cp = s.dp(16);
         statusCard.setPadding(cp, cp, cp, cp);
 
@@ -87,24 +68,35 @@ final class HomePage {
         statusCard.addView(statusText, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statusLp.topMargin = s.dp(18);
-        root.addView(statusCard, statusLp);
+        root.addView(statusCard, Expressive.rowLp(s, true));
 
         // ---- 总开关 ----
         LinearLayout masterRow = new LinearLayout(host);
         masterRow.setOrientation(LinearLayout.HORIZONTAL);
         masterRow.setGravity(Gravity.CENTER_VERTICAL);
-        masterRow.setBackground(s.round(s.surfaceContainer, 16f));
-        masterRow.setPadding(cp, s.dp(8), cp, s.dp(8));
+        masterRow.setBackground(Expressive.segment(s, s.surfaceContainer, false, true));
+        masterRow.setPadding(cp, s.dp(14), cp, s.dp(14));
+
+        LinearLayout masterTexts = new LinearLayout(host);
+        masterTexts.setOrientation(LinearLayout.VERTICAL);
 
         TextView masterLabel = new TextView(host);
         masterLabel.setText(R.string.home_switch_title);
         masterLabel.setTextSize(16);
         masterLabel.setTypeface(Typeface.DEFAULT_BOLD);
         masterLabel.setTextColor(s.onSurface);
-        masterRow.addView(masterLabel, new LinearLayout.LayoutParams(
+        masterTexts.addView(masterLabel);
+
+        TextView masterSubtitle = new TextView(host);
+        masterSubtitle.setText(R.string.home_switch_subtitle);
+        masterSubtitle.setTextSize(13);
+        masterSubtitle.setTextColor(s.onSurfaceVariant);
+        LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        msLp.topMargin = s.dp(4);
+        masterTexts.addView(masterSubtitle, msLp);
+
+        masterRow.addView(masterTexts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         masterSwitch = new Switch(host);
@@ -117,34 +109,28 @@ final class HomePage {
         masterRow.addView(masterSwitch, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout.LayoutParams masterLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        masterLp.topMargin = s.dp(12);
-        root.addView(masterRow, masterLp);
+        root.addView(masterRow, Expressive.rowLp(s, false));
 
         // ---- 说明 ----
+        root.addView(Expressive.groupTitle(host, s, R.string.group_tips));
         TextView tips = new TextView(host);
         tips.setText(host.getString(R.string.tip_check) + "\n\n"
                 + host.getString(R.string.tip_usage));
         tips.setTextSize(13);
         tips.setLineSpacing(s.dp(2), 1f);
         tips.setTextColor(s.onSurfaceVariant);
-        tips.setBackground(s.round(s.surfaceContainer, 16f));
+        tips.setBackground(Expressive.card(s, s.surfaceContainer));
         tips.setPadding(cp, cp, cp, cp);
-        LinearLayout.LayoutParams tipsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tipsLp.topMargin = s.dp(12);
-        root.addView(tips, tipsLp);
+        root.addView(tips, Expressive.rowLp(s, true));
 
         // ---- 版本信息 ----
+        root.addView(Expressive.groupTitle(host, s, R.string.group_version));
         LinearLayout versionCard = new LinearLayout(host);
         versionCard.setOrientation(LinearLayout.VERTICAL);
-        versionCard.setBackground(s.round(s.surfaceContainer, 16f));
-        versionCard.setPadding(cp, cp, cp, cp);
         addVersionBlock(versionCard, host.getString(R.string.home_module_version),
-                host.moduleVersionLabel(), true);
+                host.moduleVersionLabel(), true, true);
         addVersionBlock(versionCard, host.getString(R.string.home_am_version),
-                host.appleMusicVersionLabel(), false);
+                host.appleMusicVersionLabel(), false, false);
 
         // 有新版本时才出现的一行，整行可点，直接去 Release 页。
         updateRow = new TextView(host);
@@ -153,14 +139,12 @@ final class HomePage {
         updateRow.setTypeface(Typeface.DEFAULT_BOLD);
         updateRow.setTextColor(s.primary);
         updateRow.setVisibility(View.GONE);
-        updateRow.setPadding(0, s.dp(2), 0, s.dp(2));
+        updateRow.setBackground(Expressive.segment(s, s.surfaceContainer, false, true));
+        updateRow.setPadding(cp, cp, cp, cp);
         updateRow.setOnClickListener(v -> host.openUrl(updateUrl.length() == 0
                 ? MainActivity.PROJECT_URL + "/releases/latest" : updateUrl));
-        versionCard.addView(updateRow);
-        LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        verLp.topMargin = s.dp(12);
-        root.addView(versionCard, verLp);
+        versionCard.addView(updateRow, Expressive.rowLp(s, false));
+        root.addView(versionCard, Expressive.rowLp(s, true));
 
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -168,13 +152,19 @@ final class HomePage {
     }
 
     private void addVersionBlock(LinearLayout parent, String label, String value,
-                                 boolean withUpdateBadge) {
+                                 boolean withUpdateBadge, boolean first) {
+        LinearLayout block = new LinearLayout(host);
+        block.setOrientation(LinearLayout.VERTICAL);
+        // 更新行出现时它是末行；平时第二块是末行，圆角按 first 近似拼接
+        block.setBackground(Expressive.segment(s, s.surfaceContainer, first, !first));
+        int bp = s.dp(16);
+        block.setPadding(bp, bp, bp, bp);
         TextView lab = new TextView(host);
         lab.setText(label);
         lab.setTextSize(15);
         lab.setTypeface(Typeface.DEFAULT_BOLD);
         lab.setTextColor(s.onSurface);
-        parent.addView(lab);
+        block.addView(lab);
 
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -202,8 +192,8 @@ final class HomePage {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = s.dp(3);
-        lp.bottomMargin = s.dp(12);
-        parent.addView(row, lp);
+        block.addView(row, lp);
+        parent.addView(block, Expressive.rowLp(s, first));
     }
 
     /** 启动时静默检查的结果：有新版本才点亮右上角绿字与下方一行。 */

@@ -40,13 +40,12 @@ final class MorePage {
         notice.setTextSize(13);
         notice.setLineSpacing(s.dp(2), 1f);
         notice.setTextColor(s.onSurfaceVariant);
-        notice.setBackground(s.round(s.surfaceContainer, 12f));
-        int np = s.dp(14);
-        notice.setPadding(np, np, np, np);
+        notice.setPadding(s.dp(4), 0, s.dp(4), 0);
         root.addView(notice);
 
         // ---- 指定字体 ----
-        LinearLayout customCard = card();
+        root.addView(Expressive.groupTitle(host, s, R.string.group_font));
+        LinearLayout customCard = card(true, false);
         LinearLayout texts = new LinearLayout(host);
         texts.setOrientation(LinearLayout.VERTICAL);
 
@@ -82,10 +81,10 @@ final class MorePage {
         customCard.addView(chevron, chLp);
 
         customCard.setOnClickListener(v -> host.onCustomFontCardClicked());
-        root.addView(customCard, cardLp());
+        root.addView(customCard, Expressive.rowLp(s, true));
 
         // ---- 字体恢复默认 ----
-        LinearLayout restoreCard = card();
+        LinearLayout restoreCard = card(false, true);
         LinearLayout restoreTexts = new LinearLayout(host);
         restoreTexts.setOrientation(LinearLayout.VERTICAL);
 
@@ -113,7 +112,7 @@ final class MorePage {
         chevron2.setPadding(chp, chp, chp, chp);
         restoreCard.addView(chevron2, new LinearLayout.LayoutParams(s.dp(24), s.dp(24)));
         restoreCard.setOnClickListener(v -> host.showFontRestoreDialog());
-        root.addView(restoreCard, cardLp());
+        root.addView(restoreCard, Expressive.rowLp(s, false));
 
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -122,40 +121,16 @@ final class MorePage {
     }
 
     private LinearLayout header(int titleRes) {
-        LinearLayout header = new LinearLayout(host);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hLp.bottomMargin = s.dp(14);
-        header.setLayoutParams(hLp);
-
-        TextView title = new TextView(host);
-        title.setText(titleRes);
-        title.setTextSize(24);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(s.onSurface);
-        header.addView(title, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        android.widget.ImageButton restart = new android.widget.ImageButton(host);
-        restart.setImageResource(R.drawable.ic_restart_alt);
-        restart.setColorFilter(s.onPrimary, android.graphics.PorterDuff.Mode.SRC_IN);
-        restart.setBackground(s.round(s.primary, 50f));
-        restart.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int rp = s.dp(10);
-        restart.setPadding(rp, rp, rp, rp);
-        restart.setContentDescription(host.getString(R.string.btn_restart));
-        restart.setOnClickListener(v -> host.confirmRestart());
-        int rs = s.dp(44);
-        header.addView(restart, new LinearLayout.LayoutParams(rs, rs));
-        return header;
+        // 右上角重启小图标行在上，大标题在其下（同 Miuix 排布）
+        return Expressive.pageHeader(host, s, Expressive.pageTitle(host, s, titleRes),
+                v -> host.confirmRestart());
     }
 
-    private LinearLayout card() {        LinearLayout card = new LinearLayout(host);
+    private LinearLayout card(boolean first, boolean last) {
+        LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(s.round(s.surfaceContainer, 16f));
+        card.setBackground(Expressive.segment(s, s.surfaceContainer, first, last));
         int cp = s.dp(16);
         card.setPadding(cp, cp, cp, cp);
         return card;

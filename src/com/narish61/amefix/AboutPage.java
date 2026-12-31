@@ -34,7 +34,7 @@ final class AboutPage {
         root.addView(header());
 
         // 版本与作者
-        LinearLayout infoCard = card();
+        LinearLayout infoCard = card(true, true);
         TextView info = new TextView(host);
         info.setText(host.getString(R.string.about_info,
                 host.moduleVersionName(), host.moduleVersionCode()));
@@ -43,18 +43,21 @@ final class AboutPage {
         info.setTextColor(s.onSurface);
         infoCard.addView(info, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(infoCard, cardLp());
+        LinearLayout.LayoutParams infoLp = Expressive.rowLp(s, true);
+        infoLp.topMargin = s.dp(6);
+        root.addView(infoCard, infoLp);
 
         // 项目地址
-        LinearLayout projectCard = card();
+        root.addView(Expressive.groupTitle(host, s, R.string.group_other));
+        LinearLayout projectCard = card(true, false);
         projectCard.addView(label(R.string.about_project, s.onSurface),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         projectCard.addView(chevron());
         projectCard.setOnClickListener(v -> host.openUrl(MainActivity.PROJECT_URL));
-        root.addView(projectCard, cardLp());
+        root.addView(projectCard, Expressive.rowLp(s, true));
 
         // 检查更新
-        LinearLayout updateCard = card();
+        LinearLayout updateCard = card(false, false);
         updateCard.addView(label(R.string.about_check_update, s.onSurface),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         updateState = new TextView(host);
@@ -68,31 +71,15 @@ final class AboutPage {
         updateCard.addView(updateState, usLp);
         updateCard.addView(chevron());
         updateCard.setOnClickListener(v -> host.checkUpdate(updateState));
-        root.addView(updateCard, cardLp());
+        root.addView(updateCard, Expressive.rowLp(s, false));
 
-        // 恢复到初始状态（危险操作）
-        LinearLayout resetCard = card();
-        LinearLayout texts = new LinearLayout(host);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView rt = new TextView(host);
-        rt.setText(R.string.module_reset_title);
-        rt.setTextSize(16);
-        rt.setTypeface(Typeface.DEFAULT_BOLD);
-        rt.setTextColor(s.bad);
-        texts.addView(rt);
-        TextView rsb = new TextView(host);
-        rsb.setText(R.string.module_reset_subtitle);
-        rsb.setTextSize(13);
-        rsb.setTextColor(s.onSurfaceVariant);
-        LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rbLp.topMargin = s.dp(4);
-        texts.addView(rsb, rbLp);
-        resetCard.addView(texts, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        resetCard.addView(chevron());
-        resetCard.setOnClickListener(v -> host.showModuleResetDialog());
-        root.addView(resetCard, cardLp());
+        // 引用
+        LinearLayout refCard = card(false, true);
+        refCard.addView(label(R.string.about_references, s.onSurface),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        refCard.addView(chevron());
+        refCard.setOnClickListener(v -> host.showReferences());
+        root.addView(refCard, Expressive.rowLp(s, false));
 
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -100,29 +87,16 @@ final class AboutPage {
     }
 
     private LinearLayout header() {
-        LinearLayout header = new LinearLayout(host);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hLp.bottomMargin = s.dp(14);
-        header.setLayoutParams(hLp);
-
-        TextView title = new TextView(host);
-        title.setText(R.string.tab_about);
-        title.setTextSize(24);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(s.onSurface);
-        header.addView(title, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        return header;
+        // 右上角小图标行占位在上，大标题在其下（同 Miuix 排布，四页齐平）
+        return Expressive.pageHeader(host, s, Expressive.pageTitle(host, s, R.string.tab_about),
+                null);
     }
 
-    private LinearLayout card() {
+    private LinearLayout card(boolean first, boolean last) {
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(s.round(s.surfaceContainer, 16f));
+        card.setBackground(Expressive.segment(s, s.surfaceContainer, first, last));
         int cp = s.dp(16);
         card.setPadding(cp, cp, cp, cp);
         return card;
